@@ -10,6 +10,7 @@ A multi-branch Training Operations & Reporting Portal for **EMYC** built for fie
 - **Scoring:** Per-Module **Practical** and **Theoretical** scores.
 - **Trainee Accounts:** **NO trainee login accounts in v1.** Only `super_admin` and `trainer` authenticate. Trainee-to-Training feedback uses a public cohort share link/QR (`/feedback/[token]`).
 - **Hosting:** Vercel (Next.js App Router) + Supabase (PostgreSQL, Auth, RLS, Storage).
+- **Installable PWA:** Native Next.js App Router PWA (`src/app/manifest.ts`, `public/sw.js`, `public/offline.html`, and PNG icons) compatible with Next.js 16 Turbopack for Android & iOS home-screen installation without `next-pwa`; service worker never caches Supabase API calls, auth routes, or `/api/*`.
 
 ## 2. Tech Stack & Conventions
 - **Framework:** Next.js (App Router), TypeScript (`strict: true`), Tailwind CSS, `shadcn/ui`, `lucide-react`.
