@@ -1,4 +1,8 @@
-import type { EnrollmentStatus, GenderType } from "@/types/database";
+import type {
+  AttendanceStatus,
+  EnrollmentStatus,
+  GenderType,
+} from "@/types/database";
 
 export interface BranchOption {
   id: string;
@@ -52,6 +56,38 @@ export interface TraineeDirectoryItem {
   enrolledCohortIds: string[];
 }
 
+export interface TraineeAttendanceHistoryItem {
+  id: string;
+  session_date: string;
+  status: AttendanceStatus;
+  notes: string | null;
+  cohort_name: string;
+  course_title: string;
+}
+
+export interface TraineeModuleBreakdownItem {
+  module_id: string;
+  sort_order: number;
+  title: string;
+  max_practical_score: number;
+  max_theoretical_score: number;
+  is_completed: boolean;
+  practical_score: number | null;
+  theoretical_score: number | null;
+}
+
+export interface TraineeEnrollmentProgress {
+  enrollment_id: string;
+  cohort_id: string;
+  cohort_name: string;
+  course_title: string;
+  status: EnrollmentStatus;
+  completed_modules: number;
+  total_modules: number;
+  progress_percent: number;
+  modules: TraineeModuleBreakdownItem[];
+}
+
 export interface TraineeDetailData {
   id: string;
   trainee_code: string;
@@ -66,4 +102,6 @@ export interface TraineeDetailData {
   created_at: string;
   branch: BranchOption | null;
   enrollments: EnrollmentSummaryItem[];
+  attendanceHistory: TraineeAttendanceHistoryItem[];
+  enrollmentProgress: TraineeEnrollmentProgress[];
 }

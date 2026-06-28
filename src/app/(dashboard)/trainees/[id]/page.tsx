@@ -8,7 +8,9 @@ import { TraineeProfileView } from "@/components/features/trainees/trainee-profi
 import type {
   CohortOption,
   EnrollmentSummaryItem,
+  TraineeAttendanceHistoryItem,
   TraineeDetailData,
+  TraineeEnrollmentProgress,
 } from "@/components/features/trainees/types";
 
 const uuidSchema = z.string().uuid();
@@ -36,7 +38,7 @@ async function TraineeDetailContent({
   const { data: trainee, error } = await supabase
     .from("trainees")
     .select(
-      "id, trainee_code, branch_id, full_name, gender, age, phone, email, photo_path, created_at, branch:branches(id, code, name), enrollments(id, cohort_id, status, enrolled_at, completed_at, dropout_reason, created_at, cohort:cohorts(id, name, start_date, end_date, course:courses(id, title)))"
+      "id, trainee_code, branch_id, full_name, gender, age, phone, email, photo_path, created_at, branch:branches(id, code, name), enrollments(id, cohort_id, status, enrolled_at, completed_at, dropout_reason, created_at, cohort:cohorts(id, name, start_date, end_date, course:courses(id, title, course_modules(id, sort_order, title, max_practical_score, max_theoretical_score))))"
     )
     .eq("id", id)
     .maybeSingle();
@@ -52,40 +54,148 @@ async function TraineeDetailContent({
     notFound();
   }
 
-  const [cohortsRes, signedPhotoRes] = await Promise.all([
-    supabase
-      .from("cohorts")
-      .select("id, branch_id, name, start_date, end_date, course:courses(title)")
-      .eq("branch_id", trainee.branch_id)
-      .eq("is_active", true)
-      .order("start_date", { ascending: false }),
-    trainee.photo_path
-      ? supabase.storage
-          .from("trainee-photos")
-          .createSignedUrl(trainee.photo_path, 3600)
-      : Promise.resolve({ data: null }),
-  ]);
+  const sortedRawEnrollments = [...(trainee.enrollments ?? [])].sort((a, b) =>
+    b.enrolled_at !== a.enrolled_at
+      ? b.enrolled_at.localeCompare(a.enrolled_at)
+      : b.created_at.localeCompare(a.created_at)
+  );
+  const enrollmentIds = sortedRawEnrollments.map((e) => e.id);
 
-  const enrollments: EnrollmentSummaryItem[] = [...(trainee.enrollments ?? [])]
-    .sort((a, b) =>
-      b.enrolled_at !== a.enrolled_at
-        ? b.enrolled_at.localeCompare(a.enrolled_at)
-        : b.created_at.localeCompare(a.created_at)
-    )
-    .map((e) => {
+  const [cohortsRes, signedPhotoRes, attendanceRes, progressRes] =
+    await Promise.all([
+      supabase
+        .from("cohorts")
+        .select("id, branch_id, name, start_date, end_date, course:courses(title)")
+        .eq("branch_id", trainee.branch_id)
+        .eq("is_active", true)
+        .order("start_date", { ascending: false }),
+      trainee.photo_path
+        ? supabase.storage
+            .from("trainee-photos")
+            .createSignedUrl(trainee.photo_path, 3600)
+        : Promise.resolve({ data: null }),
+      enrollmentIds.length > 0
+        ? supabase
+            .from("attendance_records")
+            .select("id, enrollment_id, session_date, status, notes")
+            .in("enrollment_id", enrollmentIds)
+            .order("session_date", { ascending: false })
+        : Promise.resolve({ data: [] }),
+      enrollmentIds.length > 0
+        ? supabase
+            .from("module_progress")
+            .select(
+              "enrollment_id, module_id, is_completed, practical_score, theoretical_score"
+            )
+            .in("enrollment_id", enrollmentIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+  const enrollmentMetaMap = new Map<
+    string,
+    { cohort_name: string; course_title: string }
+  >();
+
+  const enrollments: EnrollmentSummaryItem[] = sortedRawEnrollments.map((e) => {
+    const cohort = unwrapSingle(e.cohort);
+    const course = cohort ? unwrapSingle(cohort.course) : null;
+    const cohortName = cohort?.name ?? "Cohort";
+    const courseTitle = course?.title ?? "Course";
+
+    enrollmentMetaMap.set(e.id, {
+      cohort_name: cohortName,
+      course_title: courseTitle,
+    });
+
+    return {
+      id: e.id,
+      cohort_id: e.cohort_id,
+      status: e.status,
+      enrolled_at: e.enrolled_at,
+      completed_at: e.completed_at,
+      dropout_reason: e.dropout_reason,
+      cohort_name: cohortName,
+      start_date: cohort?.start_date ?? "",
+      end_date: cohort?.end_date ?? "",
+      course_title: courseTitle,
+    };
+  });
+
+  const attendanceHistory: TraineeAttendanceHistoryItem[] = (
+    attendanceRes.data ?? []
+  ).map((rec) => {
+    const meta = enrollmentMetaMap.get(rec.enrollment_id);
+    return {
+      id: rec.id,
+      session_date: rec.session_date,
+      status: rec.status,
+      notes: rec.notes,
+      cohort_name: meta?.cohort_name ?? "Cohort",
+      course_title: meta?.course_title ?? "Course",
+    };
+  });
+
+  const progressMap = new Map<
+    string,
+    {
+      is_completed: boolean;
+      practical_score: number | null;
+      theoretical_score: number | null;
+    }
+  >();
+
+  for (const p of progressRes.data ?? []) {
+    progressMap.set(`${p.enrollment_id}:${p.module_id}`, {
+      is_completed: p.is_completed,
+      practical_score:
+        p.practical_score !== null ? Number(p.practical_score) : null,
+      theoretical_score:
+        p.theoretical_score !== null ? Number(p.theoretical_score) : null,
+    });
+  }
+
+  const enrollmentProgress: TraineeEnrollmentProgress[] =
+    sortedRawEnrollments.map((e) => {
       const cohort = unwrapSingle(e.cohort);
       const course = cohort ? unwrapSingle(cohort.course) : null;
+      const orderedModules = [...(course?.course_modules ?? [])].sort(
+        (a, b) => a.sort_order - b.sort_order
+      );
+
+      let completedCount = 0;
+      const moduleItems = orderedModules.map((mod) => {
+        const entry = progressMap.get(`${e.id}:${mod.id}`);
+        const isCompleted = entry?.is_completed ?? false;
+        if (isCompleted) completedCount += 1;
+
+        return {
+          module_id: mod.id,
+          sort_order: mod.sort_order,
+          title: mod.title,
+          max_practical_score: Number(mod.max_practical_score),
+          max_theoretical_score: Number(mod.max_theoretical_score),
+          is_completed: isCompleted,
+          practical_score: entry?.practical_score ?? null,
+          theoretical_score: entry?.theoretical_score ?? null,
+        };
+      });
+
+      const totalModules = moduleItems.length;
+      const progressPercent =
+        totalModules === 0
+          ? 0
+          : Math.round((completedCount / totalModules) * 1000) / 10;
+
       return {
-        id: e.id,
+        enrollment_id: e.id,
         cohort_id: e.cohort_id,
-        status: e.status,
-        enrolled_at: e.enrolled_at,
-        completed_at: e.completed_at,
-        dropout_reason: e.dropout_reason,
         cohort_name: cohort?.name ?? "Cohort",
-        start_date: cohort?.start_date ?? "",
-        end_date: cohort?.end_date ?? "",
         course_title: course?.title ?? "Course",
+        status: e.status,
+        completed_modules: completedCount,
+        total_modules: totalModules,
+        progress_percent: progressPercent,
+        modules: moduleItems,
       };
     });
 
@@ -103,6 +213,8 @@ async function TraineeDetailContent({
     created_at: trainee.created_at,
     branch: unwrapSingle(trainee.branch),
     enrollments,
+    attendanceHistory,
+    enrollmentProgress,
   };
 
   const availableCohorts: CohortOption[] = (cohortsRes.data ?? []).map((c) => {

@@ -34,7 +34,8 @@ import {
   type UpdateEnrollmentStatusInput,
   type UpdateTraineeInput,
 } from "@/lib/validations/trainees";
-import type { EnrollmentStatus } from "@/types/database";
+import type { AttendanceStatus, EnrollmentStatus } from "@/types/database";
+import { ProgressBar } from "@/components/features/progress/progress-bar";
 import { TraineeAvatar } from "./trainee-avatar";
 import type {
   CohortOption,
@@ -68,6 +69,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 
 const GENDER_LABELS = {
@@ -81,6 +90,22 @@ const STATUS_LABELS: Record<EnrollmentStatus, string> = {
   completed: "Completed",
   dropped_out: "Dropped Out",
 };
+
+const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = {
+  present: "Present",
+  absent: "Absent",
+  late: "Late",
+  excused: "Excused",
+};
+
+function attendanceBadgeVariant(
+  status: AttendanceStatus
+): "default" | "secondary" | "destructive" | "outline" {
+  if (status === "present") return "default";
+  if (status === "absent") return "destructive";
+  if (status === "late") return "secondary";
+  return "outline";
+}
 
 function statusBadgeVariant(
   status: EnrollmentStatus
@@ -512,14 +537,14 @@ export function TraineeProfileView({
         </CardContent>
       </Card>
 
-      {/* Summary Placeholders for Slices 3 & 4 */}
+      {/* Summary Tabs */}
       <Tabs defaultValue="attendance" className="space-y-3">
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1 sm:w-fit">
           <TabsTrigger value="attendance" className="h-9 px-3">
-            Attendance History
+            Attendance History ({trainee.attendanceHistory.length})
           </TabsTrigger>
           <TabsTrigger value="progress" className="h-9 px-3">
-            Module Progress
+            Module Progress ({trainee.enrollmentProgress.length})
           </TabsTrigger>
           <TabsTrigger value="notes" className="h-9 px-3">
             Trainer Notes
@@ -528,28 +553,241 @@ export function TraineeProfileView({
 
         <TabsContent value="attendance">
           <Card className="rounded-lg border shadow-none">
-            <CardHeader>
-              <CardTitle className="text-sm font-semibold">
-                Attendance History
-              </CardTitle>
-              <CardDescription>
-                Daily session attendance logs will appear here in Slice 3.
-              </CardDescription>
+            <CardHeader className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle className="text-base font-semibold">
+                  Attendance History
+                </CardTitle>
+                <CardDescription>
+                  Recorded daily session attendance across enrolled cohorts.
+                </CardDescription>
+              </div>
+              <Link
+                href="/attendance"
+                className="inline-flex h-9 items-center rounded-md border px-3 text-xs font-medium transition-colors hover:bg-muted"
+              >
+                Open Attendance
+              </Link>
             </CardHeader>
+            <CardContent className="space-y-4 p-4 sm:p-5">
+              {(() => {
+                const total = trainee.attendanceHistory.length;
+                const present = trainee.attendanceHistory.filter(
+                  (r) => r.status === "present"
+                ).length;
+                const absent = trainee.attendanceHistory.filter(
+                  (r) => r.status === "absent"
+                ).length;
+                const late = trainee.attendanceHistory.filter(
+                  (r) => r.status === "late"
+                ).length;
+                const excused = trainee.attendanceHistory.filter(
+                  (r) => r.status === "excused"
+                ).length;
+                const rate =
+                  total === 0
+                    ? 0
+                    : Math.round(((present + late) / total) * 1000) / 10;
+
+                return (
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                    <div className="rounded-md border p-3">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        Attendance Rate
+                      </p>
+                      <p className="text-xl font-semibold tabular-nums">
+                        {rate}%
+                      </p>
+                    </div>
+                    <div className="rounded-md border p-3">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        Present
+                      </p>
+                      <p className="text-xl font-semibold tabular-nums">
+                        {present}
+                      </p>
+                    </div>
+                    <div className="rounded-md border p-3">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        Absent
+                      </p>
+                      <p className="text-xl font-semibold tabular-nums">
+                        {absent}
+                      </p>
+                    </div>
+                    <div className="rounded-md border p-3">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        Late
+                      </p>
+                      <p className="text-xl font-semibold tabular-nums">
+                        {late}
+                      </p>
+                    </div>
+                    <div className="rounded-md border p-3">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        Excused
+                      </p>
+                      <p className="text-xl font-semibold tabular-nums">
+                        {excused}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {trainee.attendanceHistory.length === 0 ? (
+                <p className="rounded-md border border-dashed py-6 text-center text-sm text-muted-foreground">
+                  No attendance sessions have been recorded for this trainee
+                  yet.
+                </p>
+              ) : (
+                <div className="rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Date (GC)</TableHead>
+                        <TableHead>Course / Cohort</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Notes</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {trainee.attendanceHistory.map((rec) => (
+                        <TableRow key={rec.id}>
+                          <TableCell className="font-mono text-xs font-semibold">
+                            {rec.session_date}
+                          </TableCell>
+                          <TableCell className="text-sm">
+                            {rec.course_title} ·{" "}
+                            <span className="text-muted-foreground">
+                              {rec.cohort_name}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={attendanceBadgeVariant(rec.status)}>
+                              {ATTENDANCE_LABELS[rec.status]}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {rec.notes || "—"}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="progress">
           <Card className="rounded-lg border shadow-none">
-            <CardHeader>
-              <CardTitle className="text-sm font-semibold">
+            <CardHeader className="border-b pb-4">
+              <CardTitle className="text-base font-semibold">
                 Module Progress &amp; Scores
               </CardTitle>
               <CardDescription>
                 Per-module completion status and practical/theoretical scores
-                will appear here in Slice 3.
+                across enrollments.
               </CardDescription>
             </CardHeader>
+            <CardContent className="space-y-5 p-4 sm:p-5">
+              {trainee.enrollmentProgress.length === 0 ? (
+                <p className="rounded-md border border-dashed py-6 text-center text-sm text-muted-foreground">
+                  Enroll this trainee in a cohort to track module progress.
+                </p>
+              ) : (
+                trainee.enrollmentProgress.map((ep) => (
+                  <div
+                    key={ep.enrollment_id}
+                    className="space-y-3 rounded-lg border p-4"
+                  >
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold">{ep.course_title}</p>
+                          <Badge variant={statusBadgeVariant(ep.status)}>
+                            {STATUS_LABELS[ep.status]}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {ep.cohort_name}
+                        </p>
+                      </div>
+
+                      <Link
+                        href={`/progress?cohort=${ep.cohort_id}`}
+                        className="inline-flex h-8 items-center self-start rounded-md border px-2.5 text-xs font-medium transition-colors hover:bg-muted"
+                      >
+                        Update Progress
+                      </Link>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+                        <span>Progress: {ep.progress_percent}%</span>
+                        <span className="text-muted-foreground">
+                          {ep.completed_modules}/{ep.total_modules} modules
+                        </span>
+                      </div>
+                      <ProgressBar percent={ep.progress_percent} />
+                    </div>
+
+                    {ep.modules.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        No modules configured for this course yet.
+                      </p>
+                    ) : (
+                      <div className="rounded-md border">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="w-16">Order</TableHead>
+                              <TableHead>Module</TableHead>
+                              <TableHead>Status</TableHead>
+                              <TableHead>Practical</TableHead>
+                              <TableHead>Theoretical</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {ep.modules.map((mod) => (
+                              <TableRow key={mod.module_id}>
+                                <TableCell className="font-mono text-xs text-muted-foreground">
+                                  M{mod.sort_order}
+                                </TableCell>
+                                <TableCell className="font-medium">
+                                  {mod.title}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge
+                                    variant={
+                                      mod.is_completed ? "default" : "outline"
+                                    }
+                                  >
+                                    {mod.is_completed ? "Completed" : "Pending"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="font-mono text-xs tabular-nums">
+                                  {mod.practical_score !== null
+                                    ? `${mod.practical_score} / ${mod.max_practical_score}`
+                                    : `— / ${mod.max_practical_score}`}
+                                </TableCell>
+                                <TableCell className="font-mono text-xs tabular-nums">
+                                  {mod.theoretical_score !== null
+                                    ? `${mod.theoretical_score} / ${mod.max_theoretical_score}`
+                                    : `— / ${mod.max_theoretical_score}`}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </CardContent>
           </Card>
         </TabsContent>
 
