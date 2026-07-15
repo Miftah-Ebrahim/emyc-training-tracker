@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
@@ -17,8 +17,10 @@ import {
   Pencil,
   Phone,
   Plus,
+  Trash2,
   User,
 } from "lucide-react";
+import { deleteTrainerFeedbackAction } from "@/app/(dashboard)/feedback/actions";
 import {
   enrollTraineeInCohortAction,
   updateEnrollmentStatusAction,
@@ -35,6 +37,8 @@ import {
   type UpdateTraineeInput,
 } from "@/lib/validations/trainees";
 import type { AttendanceStatus, EnrollmentStatus } from "@/types/database";
+import { AddTrainerNoteDialog } from "@/components/features/feedback/add-trainer-note-dialog";
+import type { FeedbackEnrollmentOption } from "@/components/features/feedback/types";
 import { ProgressBar } from "@/components/features/progress/progress-bar";
 import { TraineeAvatar } from "./trainee-avatar";
 import type {
@@ -142,6 +146,23 @@ export function TraineeProfileView({
   const [selectedEnrollment, setSelectedEnrollment] =
     useState<EnrollmentSummaryItem | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+
+  const [noteDeleteError, setNoteDeleteError] = useState<string | null>(null);
+  const [isDeletingNote, startDeleteNoteTransition] = useTransition();
+
+  const feedbackEnrollmentOptions: FeedbackEnrollmentOption[] = useMemo(
+    () =>
+      trainee.enrollments.map((e) => ({
+        enrollment_id: e.id,
+        trainee_id: trainee.id,
+        trainee_name: trainee.full_name,
+        trainee_code: trainee.trainee_code,
+        course_title: e.course_title,
+        cohort_name: e.cohort_name,
+        status: e.status,
+      })),
+    [trainee.enrollments, trainee.full_name, trainee.id, trainee.trainee_code]
+  );
 
   const enrolledCohortIds = useMemo(
     () => new Set(trainee.enrollments.map((e) => e.cohort_id)),
@@ -330,6 +351,18 @@ export function TraineeProfileView({
     }
     setStatusOpen(false);
     router.refresh();
+  }
+
+  function handleDeleteTrainerNote(noteId: string) {
+    setNoteDeleteError(null);
+    startDeleteNoteTransition(async () => {
+      const result = await deleteTrainerFeedbackAction({ id: noteId });
+      if (!result.ok) {
+        setNoteDeleteError(result.error);
+        return;
+      }
+      router.refresh();
+    });
   }
 
   return (
@@ -547,7 +580,7 @@ export function TraineeProfileView({
             Module Progress ({trainee.enrollmentProgress.length})
           </TabsTrigger>
           <TabsTrigger value="notes" className="h-9 px-3">
-            Trainer Notes
+            Trainer Notes ({trainee.trainerNotes.length})
           </TabsTrigger>
         </TabsList>
 
@@ -793,15 +826,119 @@ export function TraineeProfileView({
 
         <TabsContent value="notes">
           <Card className="rounded-lg border shadow-none">
-            <CardHeader>
-              <CardTitle className="text-sm font-semibold">
-                Trainer Notes
-              </CardTitle>
-              <CardDescription>
-                Structured trainer-to-trainee feedback will appear here in
-                Slice 4.
-              </CardDescription>
+            <CardHeader className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle className="text-base font-semibold">
+                  Trainer Notes ({trainee.trainerNotes.length})
+                </CardTitle>
+                <CardDescription>
+                  Structured trainer-to-trainee observations and coaching
+                  notes.
+                </CardDescription>
+              </div>
+              <AddTrainerNoteDialog
+                enrollmentOptions={feedbackEnrollmentOptions}
+                modulesByEnrollment={trainee.modulesByEnrollment}
+                lockEnrollment
+                buttonLabel="Add Trainer Note"
+              />
             </CardHeader>
+
+            <CardContent className="space-y-4 p-4 sm:p-5">
+              {noteDeleteError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                >
+                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                  <span>{noteDeleteError}</span>
+                </div>
+              ) : null}
+
+              {trainee.trainerNotes.length === 0 ? (
+                <p className="rounded-md border border-dashed py-6 text-center text-sm text-muted-foreground">
+                  {feedbackEnrollmentOptions.length === 0
+                    ? "Enroll this trainee in a cohort before logging trainer notes."
+                    : "No trainer notes logged for this trainee yet."}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {trainee.trainerNotes.map((note) => (
+                    <div
+                      key={note.id}
+                      className="space-y-3 rounded-lg border p-4"
+                    >
+                      <div className="flex flex-col gap-2 border-b pb-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="secondary">
+                              {note.period_label}
+                            </Badge>
+                            {note.module_label ? (
+                              <Badge variant="outline">
+                                {note.module_label}
+                              </Badge>
+                            ) : null}
+                            <span className="text-xs text-muted-foreground">
+                              {note.course_title} · {note.cohort_name}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            By {note.trainer_name || "Staff"} ·{" "}
+                            <span className="font-mono">
+                              {note.created_at.slice(0, 10)}
+                            </span>
+                          </p>
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isDeletingNote}
+                          onClick={() => handleDeleteTrainerNote(note.id)}
+                          className="gap-1.5 self-start text-destructive hover:text-destructive sm:self-center"
+                        >
+                          <Trash2 className="size-3.5" />
+                          Delete
+                        </Button>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div className="space-y-1">
+                          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            Strengths
+                          </p>
+                          <p className="whitespace-pre-line text-sm">
+                            {note.strengths}
+                          </p>
+                        </div>
+
+                        <div className="space-y-1">
+                          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            Areas for Improvement
+                          </p>
+                          <p className="whitespace-pre-line text-sm">
+                            {note.areas_for_improvement}
+                          </p>
+                        </div>
+
+                        {note.conduct_notes ? (
+                          <div className="space-y-1 border-t pt-3 md:col-span-2">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                              Conduct Notes
+                            </p>
+                            <p className="whitespace-pre-line text-sm text-muted-foreground">
+                              {note.conduct_notes}
+                            </p>
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
           </Card>
         </TabsContent>
       </Tabs>

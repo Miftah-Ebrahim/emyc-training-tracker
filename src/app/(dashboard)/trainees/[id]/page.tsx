@@ -4,6 +4,10 @@ import { connection } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import type {
+  FeedbackModuleOption,
+  TrainerFeedbackItem,
+} from "@/components/features/feedback/types";
 import { TraineeProfileView } from "@/components/features/trainees/trainee-profile-view";
 import type {
   CohortOption,
@@ -61,7 +65,7 @@ async function TraineeDetailContent({
   );
   const enrollmentIds = sortedRawEnrollments.map((e) => e.id);
 
-  const [cohortsRes, signedPhotoRes, attendanceRes, progressRes] =
+  const [cohortsRes, signedPhotoRes, attendanceRes, progressRes, notesRes] =
     await Promise.all([
       supabase
         .from("cohorts")
@@ -89,12 +93,22 @@ async function TraineeDetailContent({
             )
             .in("enrollment_id", enrollmentIds)
         : Promise.resolve({ data: [] }),
+      enrollmentIds.length > 0
+        ? supabase
+            .from("trainer_feedback")
+            .select(
+              "id, enrollment_id, module_id, period_label, strengths, areas_for_improvement, conduct_notes, created_at, module:course_modules(id, sort_order, title), trainer:profiles(full_name)"
+            )
+            .in("enrollment_id", enrollmentIds)
+            .order("created_at", { ascending: false })
+        : Promise.resolve({ data: [] }),
     ]);
 
   const enrollmentMetaMap = new Map<
     string,
     { cohort_name: string; course_title: string }
   >();
+  const modulesByEnrollment: Record<string, FeedbackModuleOption[]> = {};
 
   const enrollments: EnrollmentSummaryItem[] = sortedRawEnrollments.map((e) => {
     const cohort = unwrapSingle(e.cohort);
@@ -106,6 +120,14 @@ async function TraineeDetailContent({
       cohort_name: cohortName,
       course_title: courseTitle,
     });
+
+    modulesByEnrollment[e.id] = [...(course?.course_modules ?? [])]
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((m) => ({
+        id: m.id,
+        sort_order: m.sort_order,
+        title: m.title,
+      }));
 
     return {
       id: e.id,
@@ -199,6 +221,29 @@ async function TraineeDetailContent({
       };
     });
 
+  const trainerNotes: TrainerFeedbackItem[] = (notesRes.data ?? []).map((n) => {
+    const meta = enrollmentMetaMap.get(n.enrollment_id);
+    const mod = unwrapSingle(n.module);
+    const trainer = unwrapSingle(n.trainer);
+    return {
+      id: n.id,
+      enrollment_id: n.enrollment_id,
+      trainee_id: trainee.id,
+      trainee_name: trainee.full_name,
+      trainee_code: trainee.trainee_code,
+      cohort_name: meta?.cohort_name ?? "Cohort",
+      course_title: meta?.course_title ?? "Course",
+      module_id: n.module_id,
+      module_label: mod ? `M${mod.sort_order}: ${mod.title}` : null,
+      period_label: n.period_label,
+      strengths: n.strengths,
+      areas_for_improvement: n.areas_for_improvement,
+      conduct_notes: n.conduct_notes,
+      trainer_name: trainer?.full_name ?? null,
+      created_at: n.created_at,
+    };
+  });
+
   const detailData: TraineeDetailData = {
     id: trainee.id,
     trainee_code: trainee.trainee_code,
@@ -215,6 +260,8 @@ async function TraineeDetailContent({
     enrollments,
     attendanceHistory,
     enrollmentProgress,
+    trainerNotes,
+    modulesByEnrollment,
   };
 
   const availableCohorts: CohortOption[] = (cohortsRes.data ?? []).map((c) => {

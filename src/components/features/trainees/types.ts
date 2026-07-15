@@ -3,6 +3,10 @@ import type {
   EnrollmentStatus,
   GenderType,
 } from "@/types/database";
+import type {
+  FeedbackModuleOption,
+  TrainerFeedbackItem,
+} from "@/components/features/feedback/types";
 
 export interface BranchOption {
   id: string;
@@ -104,4 +108,6 @@ export interface TraineeDetailData {
   enrollments: EnrollmentSummaryItem[];
   attendanceHistory: TraineeAttendanceHistoryItem[];
   enrollmentProgress: TraineeEnrollmentProgress[];
+  trainerNotes: TrainerFeedbackItem[];
+  modulesByEnrollment: Record<string, FeedbackModuleOption[]>;
 }
