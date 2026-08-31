@@ -1,0 +1,69 @@
+import type { EnrollmentStatus, GenderType } from "@/types/database";
+
+export interface BranchOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface CohortOption {
+  id: string;
+  branch_id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  course_title: string;
+}
+
+export interface EnrollmentSummaryItem {
+  id: string;
+  cohort_id: string;
+  status: EnrollmentStatus;
+  enrolled_at: string;
+  completed_at: string | null;
+  dropout_reason: string | null;
+  cohort_name: string;
+  start_date: string;
+  end_date: string;
+  course_title: string;
+}
+
+export interface TraineeDirectoryItem {
+  id: string;
+  trainee_code: string;
+  branch_id: string;
+  full_name: string;
+  gender: GenderType;
+  age: number;
+  phone: string;
+  email: string | null;
+  photo_path: string | null;
+  signedPhotoUrl: string | null;
+  created_at: string;
+  branch: BranchOption | null;
+  latestEnrollment: {
+    id: string;
+    status: EnrollmentStatus;
+    cohort_id: string;
+    cohort_name: string;
+    course_title: string;
+    enrolled_at: string;
+  } | null;
+  enrolledCohortIds: string[];
+}
+
+export interface TraineeDetailData {
+  id: string;
+  trainee_code: string;
+  branch_id: string;
+  full_name: string;
+  gender: GenderType;
+  age: number;
+  phone: string;
+  email: string | null;
+  photo_path: string | null;
+  signedPhotoUrl: string | null;
+  created_at: string;
+  branch: BranchOption | null;
+  enrollments: EnrollmentSummaryItem[];
+}
