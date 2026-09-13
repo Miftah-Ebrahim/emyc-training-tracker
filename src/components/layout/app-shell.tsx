@@ -161,7 +161,7 @@ export function AppShell({
   return (
     <div className="flex min-h-screen bg-muted/20">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r bg-background lg:block">
+      <aside className="hidden w-64 shrink-0 border-r bg-background lg:block print:hidden">
         <div className="sticky top-0 h-screen">
           <SidebarContent profile={profile} pathname={pathname} />
         </div>
@@ -170,7 +170,7 @@ export function AppShell({
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile Header */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background px-4 lg:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background px-4 lg:hidden print:hidden">
           <div className="flex items-center gap-2">
             <Building2 className="size-4 text-foreground" />
             <span className="text-sm font-semibold tracking-tight">

@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertCircle,
   ArrowLeft,
+  Award,
   Calendar,
   Camera,
   Check,
@@ -554,15 +555,25 @@ export function TraineeProfileView({
                     ) : null}
                   </div>
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openStatusDialog(enrollment)}
-                    className="self-start sm:self-center"
-                  >
-                    Update Status
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                    {enrollment.status === "completed" ? (
+                      <Link
+                        href={`/certificates/${enrollment.id}`}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-2.5 text-xs font-medium transition-colors hover:bg-muted"
+                      >
+                        <Award className="size-3.5" />
+                        View Certificate
+                      </Link>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openStatusDialog(enrollment)}
+                    >
+                      Update Status
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>

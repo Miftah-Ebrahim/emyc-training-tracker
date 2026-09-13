@@ -873,18 +873,29 @@ export function ProgressWorkspace({
                           : "—"}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            setEditingEnrollmentId(row.enrollment_id)
-                          }
-                          className="gap-1.5"
-                        >
-                          <SlidersHorizontal className="size-3.5" />
-                          Update Progress &amp; Scores
-                        </Button>
+                        <div className="flex justify-end gap-2">
+                          {row.status === "completed" ? (
+                            <Link
+                              href={`/certificates/${row.enrollment_id}`}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-2.5 text-xs font-medium transition-colors hover:bg-muted"
+                            >
+                              <Award className="size-3.5" />
+                              View Certificate
+                            </Link>
+                          ) : null}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              setEditingEnrollmentId(row.enrollment_id)
+                            }
+                            className="gap-1.5"
+                          >
+                            <SlidersHorizontal className="size-3.5" />
+                            Update Progress &amp; Scores
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))
@@ -979,15 +990,28 @@ export function ProgressWorkspace({
                       </div>
                     </div>
 
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setEditingEnrollmentId(row.enrollment_id)}
-                      className="h-10 w-full gap-2"
-                    >
-                      <SlidersHorizontal className="size-4" />
-                      Update Progress &amp; Scores
-                    </Button>
+                    <div className="flex flex-col gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() =>
+                          setEditingEnrollmentId(row.enrollment_id)
+                        }
+                        className="h-10 w-full gap-2"
+                      >
+                        <SlidersHorizontal className="size-4" />
+                        Update Progress &amp; Scores
+                      </Button>
+                      {row.status === "completed" ? (
+                        <Link
+                          href={`/certificates/${row.enrollment_id}`}
+                          className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border bg-background text-sm font-medium transition-colors hover:bg-muted"
+                        >
+                          <Award className="size-4" />
+                          View Certificate
+                        </Link>
+                      ) : null}
+                    </div>
                   </CardContent>
                 </Card>
               ))
